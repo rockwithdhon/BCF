@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Christian Song Chords Manager</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 1200px; margin: auto; }
+        .search-section { display: flex; justify-content: space-between; margin-bottom: 20px; }
+        .search-column { flex: 1; margin: 0 10px; }
+        .search-column input { width: 100%; padding: 8px; }
+        .results { max-height: 200px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; margin-top: 10px; }
+        .results ul { list-style: none; padding: 0; }
+        .results li { cursor: pointer; padding: 5px; border-bottom: 1px solid #eee; }
+        .results li:hover { background-color: #f0f0f0; }
+        .selected-songs { margin-top: 20px; border: 1px solid #ccc; padding: 20px; }
+        .selected-song { margin-bottom: 20px; padding: 10px; border: 1px solid #eee; }
+        .selected-song h3 { margin-top: 0; }
+        .song-form { display: none; margin-bottom: 20px; }
+        .song-form input, .song-form textarea { width: 100%; padding: 8px; margin-bottom: 10px; }
+        .song-display { border: 1px solid #ccc; padding: 20px; margin-top: 20px; }
+        button { padding: 10px 15px; margin: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Christian Song Chords Manager</h1>
+        
+        <button id="add-song-btn">Add New Song</button>
+        
+        <div id="song-form" class="song-form">
+            <h2 id="form-title">Add Song</h2>
+            <input type="text" id="song-title" placeholder="Song Title" required>
+            <input type="text" id="song-artist" placeholder="Artist" required>
+            <input type="text" id="song-key" placeholder="Key (e.g., G Major)" required>
+            <textarea id="song-chords" placeholder="Chords and Lyrics (e.g., Verse 1: G C D ...)" rows="10" required></textarea>
+            <button id="save-song-btn">Save Song</button>
+            <button id="cancel-btn">Cancel</button>
+        </div>
+        
+        <div class="search-section">
+            <div class="search-column">
+                <input type="text" id="search-title" placeholder="Search by Title">
+                <div class="results" id="results-title"></div>
+            </div>
+            <div class="search-column">
+                <input type="text" id="search-artist" placeholder="Search by Artist">
+                <div class="results" id="results-artist"></div>
+            </div>
+            <div class="search-column">
+                <input type="text" id="search-key" placeholder="Search by Key">
+                <div class="results" id="results-key"></div>
+            </div>
+            <div class="search-column">
+                <input type="text" id="search-chords" placeholder="Search in Chords/Lyrics">
+                <div class="results" id="results-chords"></div>
+            </div>
+            <div class="search-column">
+                <input type="text" id="search-all" placeholder="Search All Fields">
+                <div class="results" id="results-all"></div>
+            </div>
+        </div>
+        
+        <div class="selected-songs">
+            <h2>Selected Songs</h2>
+            <button id="clear-selected-btn">Clear All Selected</button>
+            <div id="selected-list"></div>
+        </div>
+        
+        <div id="song-display" class="song-display" style="display: none;">
+            <h2 id="display-title"></h2>
+            <p><strong>Artist:</strong> <span id="display-artist"></span></p>
+            <p><strong>Key:</strong> <span id="display-key"></span></p>
+            <pre id="display-chords"></pre>
+            <button id="edit-song-btn">Edit Song</button>
+            <button id="delete-song-btn">Delete Song</button>
+        </div>
+    </div>
+
+    <script>
+        let songs = JSON.parse(localStorage.getItem('songs')) || [];
+        let selectedSongs = [];
+        let editingIndex = -1;
+
+        const addSongBtn = document.getElementById('add-song-btn');
+        const songForm = document.getElementById('song-form');
+        const formTitle = document.getElementById('form-title');
+        const saveSongBtn = document.getElementById('save-song-btn');
+        const cancelBtn = document.getElementById('cancel-btn');
+        const songDisplay = document.getElementById('song-display');
+        const editSongBtn = document.getElementById('edit-song-btn');
+        const deleteSongBtn = document.getElementById('delete-song-btn');
+        const selectedList = document.getElementById('selected-list');
+        const clearSelectedBtn = document.getElementById('clear-selected-btn');
+
+        const searchInputs = [
+            { input: document.getElementById('search-title'), results: document.getElementById('results-title'), field: 'title' },
+            { input: document.getElementById('search-artist'), results: document.getElementById('results-artist'), field: 'artist' },
+            { input: document.getElementById('search-key'), results: document.getElementById('results-key'), field: 'key' },
+            { input: document.getElementById('search-chords'), results: document.getElementById('results-chords'), field: 'chords' },
+            { input: document.getElementById('search-all'), results: document.getElementById('results-all'), field: 'all' }
+        ];
+
+        function renderResults(searchObj, query) {
+            const { results, field } = searchObj;
+            results.innerHTML = '';
+            if (!query) return;
+            
+            const filteredSongs = songs.filter(song => {
+                if (field === 'all') {
+                    return Object.values(song).some(value => value.toLowerCase().includes(query.toLowerCase()));
+                }
+                return song[field].toLowerCase().includes(query.toLowerCase());
+            });
+            
+            const ul = document.createElement('ul');
+            filteredSongs.forEach((song) => {
+                const li = document.createElement('li');
+                li.textContent = `${song.title} - ${song.artist}`;
+                li.addEventListener('click', () => addToSelected(song));
+                ul.appendChild(li);
+            });
+            results.appendChild(ul);
+        }
+
+        function addToSelected(song) {
+            if (!selectedSongs.find(s => s.title === song.title && s.artist === song.artist)) {
+                selectedSongs.push(song);
+                renderSelected();
+            }
+        }
+
+        function renderSelected() {
+            selectedList.innerHTML = '';
+            selectedSongs.forEach((song, index) => {
+                const div = document.createElement('div');
+                div.className = 'selected-song';
+                div.innerHTML = `
+                    <h3>${song.title}</h3>
+                    <p><strong>Artist:</strong> ${song.artist}</p>
+                    <p><strong>Key:</strong> ${song.key}</p>
+                    <pre>${song.chords}</pre>
+                    <button onclick="removeFromSelected(${index})">Remove</button>
+                `;
+                selectedList.appendChild(div);
+            });
+        }
+
+        function removeFromSelected(index) {
+            selectedSongs.splice(index, 1);
+            renderSelected();
+        }
+
+        clearSelectedBtn.addEventListener('click', () => {
+            selectedSongs = [];
+            renderSelected();
+        });
+
+        searchInputs.forEach(searchObj => {
+            searchObj.input.addEventListener('input', (e) => {
+                renderResults(searchObj, e.target.value);
+            });
+        });
+
+        function displaySong(index) {
+            const song = songs[index];
+            document.getElementById('display-title').textContent = song.title;
+            document.getElementById('display-artist').textContent = song.artist;
+            document.getElementById('display-key').textContent = song.key;
+            document.getElementById('display-chords').textContent = song.chords;
+            songDisplay.style.display = 'block';
+            editingIndex = index;
+        }
+
+        addSongBtn.addEventListener('click', () => {
+            formTitle.textContent = 'Add Song';
+            songForm.style.display = 'block';
+            songDisplay.style.display = 'none';
+            editingIndex = -1;
+            clearForm();
+        });
+
+        editSongBtn.addEventListener('click', () => {
+            if (editingIndex >= 0) {
+                const song = songs[editingIndex];
+                document.getElementById('song-title').value = song.title;
+                document.getElementById('song-artist').value = song.artist;
+                document.getElementById('song-key').value = song.key;
+                document.getElementById('song-chords').value = song.chords;
+                formTitle.textContent = 'Edit Song';
+                songForm.style.display = 'block';
+                songDisplay.style.display = 'none';
+            }
+        });
+
+        deleteSongBtn.addEventListener('click', () => {
+            if (editingIndex >= 0 && confirm('Are you sure you want to delete this song?')) {
+                songs.splice(editingIndex, 1);
+                localStorage.setItem('songs', JSON.stringify(songs));
+                songDisplay.style.display = 'none';
+                editingIndex = -1;
+                // Update results after deletion
+                searchInputs.forEach(searchObj => {
+                    renderResults(searchObj, searchObj.input.value);
+                });
+            }
+        });
+
+        saveSongBtn.addEventListener('click', () => {
+            const title = document.getElementById('song-title').value.trim();
+            const artist = document.getElementById('song-artist').value.trim();
+            const key = document.getElementById('song-key').value.trim();
+            const chords = document.getElementById('song-chords').value.trim();
+            
+            if (!title || !artist || !key || !chords) {
+                alert('Please fill in all fields.');
+                return;
+            }
+            
+            const song = { title, artist, key, chords };
+            if (editingIndex >= 0) {
+                songs[editingIndex] = song;
+            } else {
+                songs.push(song);
+            }
+            localStorage.setItem('songs', JSON.stringify(songs));
+            songForm.style.display = 'none';
+            clearForm();
+            songDisplay.style.display = 'none';
+            // Update results after save
+            searchInputs.forEach(searchObj => {
+                renderResults(searchObj, searchObj.input.value);
+            });
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            songForm.style.display = 'none';
+            clearForm();
+        });
+
+        function clearForm() {
+            document.getElementById('song-title').value = '';
+            document.getElementById('song-artist').value = '';
+            document.getElementById('song-key').value = '';
+            document.getElementById('song-chords').value = '';
+        }
+    </script>
+</body>
+</html>
